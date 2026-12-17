@@ -42,7 +42,13 @@ def tables(n):
             units.append(tuple(r * n + c for c in range(n)))
         for c in range(n):
             units.append(tuple(r * n + c for r in range(n)))
-        t = (full, tuple(peers), tuple(units), tuple(cell_units))
+        # Branch values middle-out: central values satisfy inequality
+        # neighbours on both sides most often, so the first guess is
+        # likelier to be the solution's value.
+        mid = (n + 1) / 2
+        value_bits = tuple(1 << v for v in
+                           sorted(range(1, n + 1), key=lambda v: abs(v - mid)))
+        t = (full, tuple(peers), tuple(units), tuple(cell_units), value_bits)
         _TABLES[n] = t
     return t
 
@@ -51,7 +57,7 @@ def solve(n, givens, edges):
     """givens: list of n*n ints (0 = empty). edges: list of (small, big)
     cell indices meaning value[small] < value[big]. Returns list of n*n
     solved values, or None if unsatisfiable."""
-    full, peers, units, cell_units = tables(n)
+    full, peers, units, cell_units, value_bits = tables(n)
     cells = n * n
 
     # Inequality adjacency.
@@ -197,6 +203,31 @@ def solve(n, givens, edges):
                                     stack.append(i)
                                 forced = True
                             break
+                # Naked pairs: two cells of a unit holding the same two
+                # candidates claim those values, so no other cell of the
+                # unit may take them. This prunes the inequality-heavy
+                # minimal puzzles where hidden singles alone stall.
+                seen = {}
+                for i in unit:
+                    mi = m[i]
+                    if mi.bit_count() == 2:
+                        first = seen.get(mi)
+                        if first is None:
+                            seen[mi] = i
+                        else:
+                            for j in unit:
+                                if j != i and j != first and m[j] & mi:
+                                    nm = m[j] & ~mi
+                                    if nm == 0:
+                                        return False
+                                    m[j] = nm
+                                    ru, cu = cell_units[j]
+                                    dirty[ru] = 1
+                                    dirty[cu] = 1
+                                    if not inq[j]:
+                                        inq[j] = 1
+                                        stack.append(j)
+                                    forced = True
             # No force means nothing shrank during the scan, so every
             # dirty unit was already scanned: fixed point reached.
             if not forced:
@@ -220,14 +251,13 @@ def solve(n, givens, edges):
         if best < 0:
             return m
         rest = m[best]
-        while rest:
-            bit = rest & -rest
-            rest ^= bit
-            child = m.copy()
-            child[best] = bit
-            got = search(child, (best,))
-            if got is not None:
-                return got
+        for bit in value_bits:
+            if rest & bit:
+                child = m.copy()
+                child[best] = bit
+                got = search(child, (best,))
+                if got is not None:
+                    return got
         return None
 
     # Root seeds: singletons (givens / chain-forced) and every cell an

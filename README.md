@@ -17,10 +17,11 @@ least total CPU time. It reads the batch from `/input/<id>.in` (or
 - **Queue propagation** — singletons clear their row/column peers, and
   every shrink re-trims inequality neighbours (full arc consistency
   for `<`), seeded only with cells that actually changed.
-- **Hidden singles** — per row/column bitset folds force a value into
-  its only remaining cell, scanning only units that changed.
+- **Hidden singles + naked pairs** — per row/column bitset folds force
+  a value into its only remaining cell, and two cells holding the same
+  pair claim those values; only units a shrink touched are rescanned.
 - **MRV search** — branch on the fewest-candidate cell (inequality
-  degree breaks ties), copying the mask list per branch.
+  degree breaks ties), values middle-out, copying masks per branch.
 
 Deterministic, standard library only, no randomness.
 
